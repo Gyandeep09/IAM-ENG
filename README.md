@@ -1,31 +1,3 @@
-# IAM-Engine: Core RBAC Authentication Module
-
-## Overview
-This service operates as the foundational security layer and primary gateway for identity verification within the broader distributed architecture. As the core authentication module, it is responsible for issuing cryptographic tokens, verifying user identity, managing access roles, and defending against automated bot attacks. 
-
-By decoupling authentication from downstream services, this engine ensures that all internal microservices can rely on stateless, secure token validation without querying the database.
-
-## Core Capabilities
-* **Role-Based Access Control (RBAC):** Strict segregation of user and administrator privileges.
-* **Stateless Authentication:** JSON Web Token (JWT) architecture for fast, session-less authorization.
-* **Social Identity Federation:** Google OAuth 2.0 integration via Passport.js.
-* **Bot Mitigation:** Google reCAPTCHA middleware integration on public-facing registration routes.
-* **Multi-Factor Authentication (MFA):** OTP generation and verification logic for enhanced security.
-* **Cryptographic Hashing:** Secure password storage utilizing bcrypt.
-
-## Technology Stack
-* **Runtime:** Node.js
-* **Framework:** Express.js
-* **Database:** PostgreSQL (pg library)
-* **Authentication:** Passport.js, jsonwebtoken
-* **Security:** bcrypt, dotenv
-
----
-
-## Architecture & Data Flow
-
-*(Note: Placeholder for final diagram image)*
-
 # MODULE 01: IAM-Engine (Identity, Access Management & RBAC)
 
 ## 1. System Overview
@@ -57,8 +29,33 @@ The development lifecycle of this module utilized specific tooling to ensure rig
 * **Process Management:** Nodemon was employed for continuous local deployment, allowing immediate verification of code modifications during development.
 
 ## 5. Architecture & Data Flow
-
-![IAM-Engine Architecture Data Flow](./flow.png)
+<table width="100%">
+  <tr>
+    <td width="60%" valign="top">
+      <h2>System Architecture & Workflow</h2>
+      <p>
+        The IAM-Engine utilizes a highly modular architecture specifically designed for stateless token verification. The core data flow processes client requests through a series of rigorous security checkpoints, ultimately determining access rights to protected backend endpoints.
+      </p>
+      <p>
+        At the perimeter, the routing engine acts as the initial triage point, sorting incoming requests into their respective authentication pipelines. 
+      </p>
+      <p>
+        During the <strong>Registration Flow</strong>, incoming network requests are strictly guarded by the <code>reCAPTCHA Shield</code> middleware. This layer enforces human verification mechanisms before any user payload is processed or inserted into the PostgreSQL database. This proactive defense effectively neutralizes automated bot attacks, rate-limits malicious spam, and preserves the integrity of the user tables.
+      </p>
+      <p>
+        The <strong>Login Flow</strong> manages authentication via standard password credentials or federated identity. When utilizing social identity, this path executes a secure credential handshake with Google's OAuth servers. Once the user's identity is authenticated, the system queries the database and issues a mathematically secure JSON Web Token (JWT). Because the engine operates on a stateless architecture, this token encapsulates all necessary authorization data, completely eliminating the need for server-side session memory.
+      </p>
+      <p>
+        All authenticated interactions ultimately converge at the <strong>Authorization Phase</strong>. Every protected route in the network is shielded by two sequential middleware checkpoints. First, the <code>Protect Middleware</code> validates the JWT's cryptographic signature and expiration timeline. Second, the <code>RBAC (Role-Based Access Control) Middleware</code> evaluates the token's embedded role to enforce strict administrative access controls, ensuring that standard users cannot breach elevated clearance levels.
+      </p>
+    </td>
+    <td width="40%" valign="top" align="center">
+      <img src="./flow.png" alt="Data Flow Diagram" width="350" height="auto" />
+      <br><br>
+      <i><strong>Fig 1:</strong> Core data flow from client request to protected endpoint authorization.</i>
+    </td>
+  </tr>
+</table>
 
 ## 6. Database Schema & Architecture
 The engine relies on a lightweight, high-performance PostgreSQL database. Upon initialization, the server executes a connection pool handshake and automatically verifies the existence of the required schema.
