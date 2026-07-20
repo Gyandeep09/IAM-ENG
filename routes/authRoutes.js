@@ -13,6 +13,9 @@ router.post('/reset-password', authController.resetPassword);
 router.post('/send-otp', authController.sendOtp);
 router.post('/verify-otp', authController.verifyOtp);
 
+router.post('/refresh', authController.refreshToken);
+router.post('/logout', protect, authController.logout); 
+
 router.get('/me', protect, authController.getMe);
 
 router.get('/admin-dashboard', protect, authorize('admin'), authController.getAdminData);
@@ -20,7 +23,7 @@ router.get('/admin-dashboard', protect, authorize('admin'), authController.getAd
 router.get('/google', passport.authenticate('google', { scope: ['profile', 'email'], session: false }));
 
 router.get('/google/callback',
-    passport.authenticate('google', { session: false, failureRedirecr: '/login-failed' }),
+    passport.authenticate('google', { session: false, failureRedirect: '/login-failed' }),
     (req, res) => {
         const token = generateToken(req.user.id, req.user.role);
 
