@@ -38,7 +38,54 @@ The development lifecycle of this module utilized specific tooling to ensure rig
 
 ## 5. Architecture & Data Flow
 
-![IAM-Engine Architecture Data Flow](./flow.png)
+<table width="100%">
+  <tr>
+    <td width="60%" valign="top">
+      <h2>Part 1: Authentication & Intrusion Prevention</h2>
+      <p>
+        The IAM-Engine utilizes a highly modular architecture specifically designed for stateless token verification. The core data flow processes client requests through a series of rigorous security checkpoints, ultimately determining access rights to protected backend endpoints.
+      </p>
+      <p>
+        At the perimeter, the routing engine acts as the initial triage point, sorting incoming requests into their respective authentication pipelines. 
+      </p>
+      <p>
+        During the <strong>Registration Flow</strong>, incoming network requests are strictly guarded by the <code>reCAPTCHA Shield</code> middleware. This layer enforces human verification mechanisms before any user payload is processed or inserted into the PostgreSQL database. This proactive defense effectively neutralizes automated bot attacks, rate-limits malicious spam, and preserves the integrity of the user tables.
+      </p>
+      <p>
+        During the <strong>Login Flow</strong>, the system manages authentication via standard password credentials or federated identity. When utilizing social identity, this path executes a secure credential handshake with Google's OAuth servers. If authentication fails repeatedly, the <code>Account Lockout Check</code> triggers a 15-minute freeze to block brute-force attempts. Every single login attempt is permanently recorded in the <code>login_history</code> audit table alongside the client's real IP address.
+      </p>
+    </td>
+    <td width="40%" valign="top" align="center">
+      <img src="./Di1.png" alt="Authentication Pipeline Diagram" width="100%" />
+      <br><br>
+      <i><strong>Fig 1:</strong> Core data flow encompassing bot mitigation, audit logging, and lockout triggers.</i>
+    </td>
+  </tr>
+</table>
+
+<br>
+
+<table width="100%">
+  <tr>
+    <td width="60%" valign="top">
+      <h2>Part 2: Token Rotation & Authorization</h2>
+      <p>
+        Once the user's identity is authenticated and verified against the database, the system issues two mathematically secure JSON Web Tokens: a short-lived Access Token and a long-lived Refresh Token. Because the engine operates on a stateless architecture, the Access Token encapsulates all necessary authorization data, completely eliminating the need for server-side session memory during rapid API calls.
+      </p>
+      <p>
+        All authenticated interactions ultimately converge at the <strong>Authorization Phase</strong>. Every protected route in the network is shielded by two sequential middleware checkpoints. First, the <code>Protect Middleware</code> validates the JWT's cryptographic signature and expiration timeline. Second, the <code>RBAC (Role-Based Access Control) Middleware</code> evaluates the token's embedded role to enforce strict administrative access controls, ensuring that standard users cannot breach elevated clearance levels.
+      </p>
+      <p>
+        Session renewal or termination is handled via dedicated <code>/refresh</code> and <code>/logout</code> endpoints. These routes interact directly with the database to either issue fresh access tokens or instantly destroy active sessions globally by nullifying the stored refresh token.
+      </p>
+    </td>
+    <td width="40%" valign="top" align="center">
+      <img src="./Di2.png" alt="Token Rotation and Authorization Diagram" width="100%" />
+      <br><br>
+      <i><strong>Fig 2:</strong> Session management, two-token rotation, and RBAC endpoint protection.</i>
+    </td>
+  </tr>
+</table>
 
 ## 6. Database Schema & Architecture
 
@@ -48,28 +95,28 @@ The system is designed to handle both traditional credential-based users and OAu
 
 **Table Structure: `users`**
 
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | SERIAL | PRIMARY KEY | Unique numerical identifier for relational mapping. |
-| `email` | VARCHAR(255) | UNIQUE, NOT NULL | Primary point of contact and login identifier. |
-| `password` | VARCHAR(255) | NULLABLE | Cryptographically hashed password (null for OAuth users). |
-| `google_id` | VARCHAR(255) | UNIQUE, NULLABLE | Federated identity string from Google. |
-| `role` | VARCHAR(50) | DEFAULT 'user' | Authorization tier (`user` or `admin`). |
-| `failed_login_attempts` | INT | DEFAULT 0 | Tracks consecutive failed password entries for lockout logic. |
-| `locked_until` | TIMESTAMP | NULLABLE | Timestamp indicating when an account lockout expires. |
-| `refresh_token` | TEXT | DEFAULT NULL | Securely stores active 7-day refresh token for session tracking/revocation. |
-| `created_at` | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP | Server timestamp of account creation. |
+| Column Name             | Data Type    | Constraints               | Description                                                                 |
+| :---------------------- | :----------- | :------------------------ | :-------------------------------------------------------------------------- |
+| `id`                    | SERIAL       | PRIMARY KEY               | Unique numerical identifier for relational mapping.                         |
+| `email`                 | VARCHAR(255) | UNIQUE, NOT NULL          | Primary point of contact and login identifier.                              |
+| `password`              | VARCHAR(255) | NULLABLE                  | Cryptographically hashed password (null for OAuth users).                   |
+| `google_id`             | VARCHAR(255) | UNIQUE, NULLABLE          | Federated identity string from Google.                                      |
+| `role`                  | VARCHAR(50)  | DEFAULT 'user'            | Authorization tier (`user` or `admin`).                                     |
+| `failed_login_attempts` | INT          | DEFAULT 0                 | Tracks consecutive failed password entries for lockout logic.               |
+| `locked_until`          | TIMESTAMP    | NULLABLE                  | Timestamp indicating when an account lockout expires.                       |
+| `refresh_token`         | TEXT         | DEFAULT NULL              | Securely stores active 7-day refresh token for session tracking/revocation. |
+| `created_at`            | TIMESTAMP    | DEFAULT CURRENT_TIMESTAMP | Server timestamp of account creation.                                       |
 
 **Table Structure: `login_history`**
 
-| Column Name | Data Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | SERIAL | PRIMARY KEY | Unique identifier for the audit log entry. |
-| `user_id` | INT | REFERENCES users(id) | Associated user ID if the account exists (on delete cascade). |
-| `email_attempted` | VARCHAR(255) | NOT NULL | The exact email string entered during the login attempt. |
-| `ip_address` | VARCHAR(45) | NULLABLE | The real client IP address captured through gateway headers or sockets. |
-| `status` | VARCHAR(20) | NOT NULL | Result status code (`SUCCESS`, `FAILED`, `FAILED_NO_USER`, `LOCKED_OUT`). |
-| `attempted_at` | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP| Exact timestamp of the login attempt. |
+| Column Name       | Data Type    | Constraints               | Description                                                               |
+| :---------------- | :----------- | :------------------------ | :------------------------------------------------------------------------ |
+| `id`              | SERIAL       | PRIMARY KEY               | Unique identifier for the audit log entry.                                |
+| `user_id`         | INT          | REFERENCES users(id)      | Associated user ID if the account exists (on delete cascade).             |
+| `email_attempted` | VARCHAR(255) | NOT NULL                  | The exact email string entered during the login attempt.                  |
+| `ip_address`      | VARCHAR(45)  | NULLABLE                  | The real client IP address captured through gateway headers or sockets.   |
+| `status`          | VARCHAR(20)  | NOT NULL                  | Result status code (`SUCCESS`, `FAILED`, `FAILED_NO_USER`, `LOCKED_OUT`). |
+| `attempted_at`    | TIMESTAMP    | DEFAULT CURRENT_TIMESTAMP | Exact timestamp of the login attempt.                                     |
 
 ## 7. Setup & Installation Sequence
 
@@ -128,17 +175,18 @@ The following endpoints represent the exposed communication layers of the IAM-En
 ### 8.2 Protected Routes (Restricted Access)
 
 - **`POST /api/auth/refresh`**
-- _Purpose:_ Validates the refresh token against the database and issues a new access token.
-- _Required Payload:_ token
+  - _Purpose:_ Validates the refresh token against the database and issues a new access token.
+  - _Required Payload:_ `token`
 - **`POST /api/auth/logout`**
-- _Purpose:_ Destroys the active session globally by removing the refresh token from the database.
-- _Required Header:_ Authorization: Bearer <token>
+  - _Purpose:_ Destroys the active session globally by removing the refresh token from the database.
+  - _Required Header:_ `Authorization: Bearer <token>`
 - **`GET /api/auth/admin-dashboard`**
   - _Purpose:_ Highly restricted endpoint to verify administrative data access.
   - _Required Header:_ `Authorization: Bearer <token>`
   - _Clearance Level:_ `admin` (Guarded by RBAC middleware).
 
 ### 8.3 Development Routes (Utility)
-* **`POST /api/auth/make-admin`**
-  * *Purpose:* Local testing endpoint to bypass manual SQL database updates and instantly elevate a standard user to an admin role.
-  * *Required Payload:* `email`
+
+- **`POST /api/auth/make-admin`**
+  - _Purpose:_ Local testing endpoint to bypass manual SQL database updates and instantly elevate a standard user to an admin role.
+  - _Required Payload:_ `email`
